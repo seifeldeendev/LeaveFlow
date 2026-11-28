@@ -17,3 +17,10 @@ dist/
 
 # Documentation and reports stay local (not committed)
 *.md
+
+# Keep the templates and READMEs that the lecturers need
+!.env.example
+!README.md
+
+# Floci data folder when started from infra/
+infra/data/

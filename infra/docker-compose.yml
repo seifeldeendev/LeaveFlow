@@ -1,0 +1,19 @@
+services:
+  floci:
+    image: floci/floci:latest
+    container_name: floci
+    ports:
+      - "4566:4566"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data:/app/data
+    environment:
+      FLOCI_STORAGE_MODE: persistent
+      FLOCI_RUN_AS_ROOT: "true"
+      # Lets API Gateway JWT authorizers read our Cognito keys at localhost. Local machine only.
+      FLOCI_SECURITY_ALLOW_PRIVATE_JWT_TARGETS: "true"
+      # Docker on this laptop needs 30-90 s to start a Lambda container: allow 2 minutes (default 10 s)
+      FLOCI_SERVICES_LAMBDA_INIT_TIMEOUT_SECONDS: "120"
+      # Keep started Lambdas warm for 3 hours instead of 5 minutes, so the demo has no cold starts
+      FLOCI_SERVICES_LAMBDA_CONTAINER_IDLE_TIMEOUT_SECONDS: "10800"
+    restart: unless-stopped

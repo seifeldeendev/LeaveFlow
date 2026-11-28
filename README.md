@@ -69,7 +69,7 @@ Each diagram follows one role through the application. The highlighted step move
 
 ## Architecture
 
-The backend is split into three independent services, each built and owned by one team member. Each service has its own API, Lambda function and database. Services communicate only through events on a shared bus, never through each other's databases.
+The backend is split into three independent services, each built and owned by one team member. Each service has its own API, Lambda function and database. Services communicate through events on a shared bus and never read each other's databases. The one direct call is the balance check: the Leave Request service invokes the balance Lambda synchronously before it accepts a request.
 
 ```mermaid
 flowchart TB
@@ -88,6 +88,7 @@ flowchart TB
         direction TB
         BA["balances-api"] --> BF["balance-projection-fn"]
         Q["SQS balances-inbox<br/>+ DLQ"] --> BF
+        AQ["SQS audit-inbox<br/>+ DLQ"] --> BF
         BF --> DB3[("Balances DB")]
     end
 
@@ -95,7 +96,8 @@ flowchart TB
         direction TB
         AA["approvals-api"] --> AF["approvals-fn"]
         AF --> DB2[("Approvals DB")]
-        AF --> SF["Step Functions<br/>escalation timer"]
+        AF <--> SF["Step Functions<br/>escalation timer"]
+        AF --> SNS["SNS<br/>leaveflow-notifications"]
     end
 
     COG -. "JWT" .-> UI
@@ -106,6 +108,8 @@ flowchart TB
     BUS <-->|"request events"| RF
     BUS <-->|"decision events"| AF
     BUS -->|"leave events"| Q
+    BUS -->|"audit events"| AQ
+    RF -.->|"balance projection<br/>(direct Lambda invoke)"| BF
 ```
 
 | Service | Owner | Responsibility | Lambda | API | Database |
@@ -114,7 +118,7 @@ flowchart TB
 | **Approval Workflow** | Ammar ([@3enany](https://github.com/3enany)) | Approval routing, coverage rule, escalation, notifications, team calendar | `approvals-fn` | `approvals-api` | Approvals DB |
 | **Balance & Accrual** | Seif ([@seifeldeendev](https://github.com/seifeldeendev)) | Ledger, holds, deductions, refunds, accruals, HR adjustments, audit log | `balance-projection-fn` | `balances-api` | Balances DB |
 
-The Leave Request service also calls `balances-api` directly to get a balance projection for a request.
+Before accepting a request, the Leave Request service invokes `balance-projection-fn` directly (a synchronous Lambda call, not through `balances-api`) to get the available balance, and rejects the request if the balance cannot be checked. Audit events from the Leave Request and Approval services reach the Balance service through a second queue, `audit-inbox`, and are stored in its `audit_log`.
 
 Event processing is **at-least-once**. Every consumer is idempotent, backed by database constraints on event and request identifiers, so a redelivered event never creates a second hold, deduction, refund or workflow.
 
